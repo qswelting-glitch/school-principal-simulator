@@ -18,9 +18,9 @@ const includedPacks = new Set([
 ]);
 const models = manifest.packs
   .filter(pack => includedPacks.has(pack.id))
-  .flatMap(pack => pack.models.map(model => ({
-    ...model, pack: pack.id, packName: pack.name, license: pack.license
-  })));
+  .flatMap(pack => pack.models
+    .filter(model => !/(weapon|sword|shield|knife|gun|rifle|pistol|bullet|ammo|bow|arrow|spear|axe)/i.test(model.id))
+    .map(model => ({ ...model, pack: pack.id, packName: pack.name, license: pack.license })));
 const totalBytes = models.reduce((sum, model) => sum + model.size, 0);
 
 await mkdir(assetRoot, { recursive: true });
