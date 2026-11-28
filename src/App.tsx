@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
 type Building = { id:number; name:string; cost:number; x:number; z:number; color:string; kind:string };
 type CatalogItem = { name:string; cost:number; color:string; kind:string; income:number; capacity:number };
@@ -83,10 +84,8 @@ export default function App(){
   const notify=useCallback((message:string)=>setNotice(message),[]);
 
   useEffect(()=>{
-    const tick=[18,38,61,82,100]; let i=0;
-    const id=window.setInterval(()=>{setProgress(tick[Math.min(i++,tick.length-1)]);if(i>=tick.length){window.clearInterval(id);window.setTimeout(()=>setLoading(false),260);}},190);
+    setProgress(6);
     try{(window.screen.orientation as any)?.lock?.("landscape")?.catch?.(()=>{});}catch{}
-    return()=>window.clearInterval(id);
   },[]);
 
   useEffect(()=>{
@@ -171,6 +170,74 @@ export default function App(){
     const addVisual=(b:Building)=>{const item=catalog.find(c=>c.kind===b.kind)||catalog[0];buildingGroup.add(makeBuilding({...item,name:b.name,color:b.color},b.x,b.z,b.id));};
     game.current={scene,buildingGroup,placing:false,place:(_:number,__:number)=>{},cancel:()=>{} ,addVisual};
     let raf=0;let previous=0;
+    // Load selected real Kenney CC0 GLB models locally from the bundled APK.
+    let assetsCancelled=false;
+    let loadingTimer=0;
+    const loader=new GLTFLoader();
+    const assetBase="./assets/kenney/";
+    const loadModel=async(path:string)=> (await loader.loadAsync(assetBase+path)).scene;
+    const fitted=(source:THREE.Object3D,height:number)=>{
+      const wrapper=new THREE.Group();
+      const model=source.clone(true);
+      const bounds=new THREE.Box3().setFromObject(model);
+      const size=bounds.getSize(new THREE.Vector3());
+      const center=bounds.getCenter(new THREE.Vector3());
+      const scale=height/Math.max(size.y,.001);
+      model.scale.setScalar(scale);
+      model.position.set(-center.x*scale,-bounds.min.y*scale,-center.z*scale);
+      model.traverse((object:any)=>{if(object.isMesh){object.castShadow=true;object.receiveShadow=true;}});
+      wrapper.add(model);
+      return wrapper;
+    };
+    const loadCampusAssets=async()=>{
+      try{
+        setProgress(12);
+        const [treeModel,houseA,houseB,maleModel,femaleModel,benchModel]=await Promise.all([
+          loadModel("packs/nature-kit/tree-oak.glb"),
+          loadModel("packs/city-kit-suburban/building-type-a.glb"),
+          loadModel("packs/city-kit-suburban/building-type-f.glb"),
+          loadModel("packs/mini-characters/character-male-a.glb"),
+          loadModel("packs/mini-characters/character-female-a.glb"),
+          loadModel("packs/furniture-kit/bench.glb")
+        ]);
+        if(assetsCancelled)return;
+        setProgress(62);
+        for(let i=0;i<14;i++){
+          const tree=fitted(treeModel,4.6+(i%3)*.35);
+          tree.position.set(-25+(i%7)*8.2,0,i<7?14:24);
+          scene.add(tree);
+        }
+        for(let i=0;i<8;i++){
+          const source=i%2?houseA:houseB;
+          const house=fitted(source,5.5+(i%3)*.6);
+          house.position.set(-27+(i%4)*18,0,18+Math.floor(i/4)*5);
+          scene.add(house);
+        }
+        npcs.forEach((npc:any,index:number)=>{
+          const replacement=fitted(index%2?femaleModel:maleModel,2.15);
+          replacement.position.copy(npc.person.position);
+          npcGroup.remove(npc.person);
+          npcGroup.add(replacement);
+          npc.person=replacement;
+        });
+        for(let i=0;i<4;i++){
+          const bench=fitted(benchModel,.8);
+          bench.position.set(-6+i*4,0,-7);
+          bench.rotation.y=Math.PI;
+          scene.add(bench);
+        }
+        setProgress(92);
+      }catch(error){
+        console.warn("Kenney asset loading fallback:",error);
+        if(!assetsCancelled)setNotice("Sebagian model 3D tidak termuat; mode cadangan tetap aktif.");
+      }finally{
+        if(!assetsCancelled){
+          setProgress(100);
+          loadingTimer=window.setTimeout(()=>setLoading(false),300);
+        }
+      }
+    };
+    void loadCampusAssets();
     const animate=(t:number)=>{
       raf=requestAnimationFrame(animate);
       const dt=Math.min((t-previous)/1000,.05);previous=t;
@@ -179,8 +246,9 @@ export default function App(){
         const z=n.origin.z+Math.cos(t*.00018*n.speed+n.phase)*1.5;
         const dx=x-n.person.position.x,dz=z-n.person.position.z;
         n.person.position.set(x,0,z);n.person.rotation.y=Math.atan2(dx,dz);
-        const limbs=n.person.userData.limbs as THREE.Mesh[];
-        limbs.forEach((limb:THREE.Mesh,index:number)=>{limb.rotation.x=Math.sin(t*.006*n.speed+n.phase+(index%2)*Math.PI)*.48;});
+        const limbs=n.person.userData.limbs as THREE.Mesh[]|undefined;
+        if(limbs)limbs.forEach((limb:THREE.Mesh,index:number)=>{limb.rotation.x=Math.sin(t*.006*n.speed+n.phase+(index%2)*Math.PI)*.48;});
+        else n.person.position.y=.035+Math.abs(Math.sin(t*.006+n.phase))*.035;
       });
       clouds.forEach((c,i)=>{c.position.x+=dt*.32;if(c.position.x>32)c.position.x=-32;});
       controls.update();renderer.render(scene,camera);
@@ -190,6 +258,7 @@ export default function App(){
     window.addEventListener("resize",resize);
     const observer=new ResizeObserver(resize);observer.observe(host);
     return()=>{
+      assetsCancelled=true;window.clearTimeout(loadingTimer);
       cancelAnimationFrame(raf);observer.disconnect();window.removeEventListener("resize",resize);
       renderer.domElement.removeEventListener("pointerdown",click);renderer.domElement.removeEventListener("contextmenu",cancel);
       controls.dispose();renderer.dispose();scene.traverse(o=>{if((o as THREE.Mesh).isMesh){const m=o as THREE.Mesh;m.geometry.dispose();const mats=Array.isArray(m.material)?m.material:[m.material];mats.forEach(v=>v.dispose());}});
