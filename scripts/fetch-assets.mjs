@@ -37,10 +37,20 @@ async function ensureModel(model) {
   await mkdir(dirname(destination), { recursive: true });
   try {
     const existing = await stat(destination);
-    if (existing.size === model.size) {
-      skipped++;
-      completed++;
-      return;
+    if (existing.size >= 12) {
+      const handle = await (await import("node:fs/promises")).open(destination, "r");
+      const header = Buffer.alloc(12);
+      try {
+        const { bytesRead } = await handle.read(header, 0, 12, 0);
+        if (bytesRead === 12 && header.toString("ascii", 0, 4) === "glTF" &&
+            header.readUInt32LE(4) === 2 && header.readUInt32LE(8) === existing.size) {
+          skipped++;
+          completed++;
+          return;
+        }
+      } finally {
+        await handle.close();
+      }
     }
   } catch {}
 
@@ -53,8 +63,19 @@ async function ensureModel(model) {
       });
       if (!response.ok) throw new Error("HTTP " + response.status + " for " + model.file);
       const bytes = Buffer.from(await response.arrayBuffer());
+      // The upstream catalog's byte counts can be a few bytes out of date.
+      // Validate the GLB header and its own declared length instead of trusting
+      // the catalog size as an exact checksum.
+      if (bytes.length < 12 ||
+          bytes.toString("ascii", 0, 4) !== "glTF" ||
+          bytes.readUInt32LE(4) !== 2 ||
+          bytes.readUInt32LE(8) !== bytes.length) {
+        throw new Error("Invalid or truncated GLB file: " + model.file +
+          " (received " + bytes.length + " bytes)");
+      }
       if (bytes.length !== model.size) {
-        throw new Error("Size mismatch for " + model.file + ": expected " + model.size + ", got " + bytes.length);
+        console.warn("[Kenney assets] Catalog size differs for " + model.file +
+          ": catalog " + model.size + ", actual " + bytes.length + " bytes; GLB header is valid.");
       }
       await writeFile(destination, bytes);
       downloaded += bytes.length;
