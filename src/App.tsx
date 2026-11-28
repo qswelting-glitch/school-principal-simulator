@@ -174,7 +174,7 @@ export default function App(){
     let assetsCancelled=false;
     let loadingTimer=0;
     const loader=new GLTFLoader();
-    const assetBase=import.meta.env.BASE_URL+"assets/kenney/";
+    const assetBase="./assets/kenney/";
     const loadModel=async(path:string)=> (await loader.loadAsync(assetBase+path)).scene;
     const fitted=(source:THREE.Object3D,height:number)=>{
       const wrapper=new THREE.Group();
