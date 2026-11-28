@@ -11,9 +11,16 @@ const concurrency = 10;
 const retries = 3;
 
 const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-const models = manifest.packs.flatMap(pack => pack.models.map(model => ({
-  ...model, pack: pack.id, packName: pack.name, license: pack.license
-})));
+const includedPacks = new Set([
+  "prototype-kit", "nature-kit", "car-kit", "city-kit-commercial",
+  "city-kit-suburban", "city-kit-roads", "food-kit", "furniture-kit",
+  "cube-pets", "mini-characters", "blocky-characters"
+]);
+const models = manifest.packs
+  .filter(pack => includedPacks.has(pack.id))
+  .flatMap(pack => pack.models.map(model => ({
+    ...model, pack: pack.id, packName: pack.name, license: pack.license
+  })));
 const totalBytes = models.reduce((sum, model) => sum + model.size, 0);
 
 await mkdir(assetRoot, { recursive: true });
