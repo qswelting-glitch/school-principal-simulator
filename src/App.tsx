@@ -210,7 +210,7 @@ export default function App(){
         for(let i=0;i<8;i++){
           const source=i%2?houseA:houseB;
           const house=fitted(source,5.5+(i%3)*.6);
-          house.position.set(-27+(i%4)*18,0,31+Math.floor(i/4)*5);
+          house.position.set(-27+(i%4)*18,0,18+Math.floor(i/4)*5);
           scene.add(house);
         }
         npcs.forEach((npc:any,index:number)=>{
