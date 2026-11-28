@@ -1,0 +1,23 @@
+{
+  "name": "school-principal-simulator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"build":"tsc -b && vite build"},
+  "dependencies": {
+    "@capacitor/android":"^7.4.3",
+    "@capacitor/core":"^7.4.3",
+    "react":"^19.1.0",
+    "react-dom":"^19.1.0",
+    "three":"^0.179.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli":"^7.4.3",
+    "@types/react":"^19.1.8",
+    "@types/react-dom":"^19.1.7",
+    "@types/three":"^0.179.0",
+    "@vitejs/plugin-react":"^4.7.0",
+    "typescript":"~5.8.3",
+    "vite":"^6.3.5"
+  }
+}
